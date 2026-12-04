@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SHARK — Видео и Манга Платформа</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --surface: #141822;
+      --surface-2: #1c2230;
+      --border: #273044;
+      --accent: #00d2ff;
+      --accent-2: #0072ff;
+      --text: #f3f6fc;
+      --muted: #8e9ab0;
+      --danger: #ff4d6d;
+      --success: #00e676;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding-bottom: 84px; }
+    button, input, select, textarea { font-size: 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); padding: 10px 12px; outline: none; }
+    button { cursor: pointer; font-weight: 600; transition: 0.15s; border: none; }
+    button.primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; }
+    button.secondary { background: var(--surface-2); border: 1px solid var(--border); color: var(--text); }
+    button:active { transform: scale(0.98); }
+
+    header {
+      position: sticky; top: 0; z-index: 50;
+      background: rgba(11, 13, 18, 0.92); backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .logo { font-size: 20px; font-weight: 900; letter-spacing: 1px; background: linear-gradient(90deg, var(--accent), #70a1ff); -webkit-background-clip: text; -webkit-text-fill-color: transparent; cursor: pointer; white-space: nowrap; }
+    .search-bar { flex: 1; max-width: 400px; }
+    .search-bar input { width: 100%; padding: 8px 12px; border-radius: 20px; }
+
+    .tabs { display: flex; gap: 8px; padding: 12px 16px; overflow-x: auto; border-bottom: 1px solid var(--border); }
+    .tab { padding: 7px 14px; border-radius: 20px; background: var(--surface); color: var(--muted); white-space: nowrap; font-size: 13px; }
+    .tab.active { background: var(--text); color: var(--bg); }
+
+    .container { max-width: 1100px; margin: 0 auto; padding: 16px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; cursor: pointer; transition: 0.2s; }
+    .card:hover { border-color: var(--accent); transform: translateY(-2px); }
+    .thumb { position: relative; width: 100%; aspect-ratio: 16/9; background: #05070a; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+    .thumb.manga-thumb { aspect-ratio: 3/4; max-height: 260px; }
+    .thumb img { width: 100%; height: 100%; object-fit: cover; }
+    .badge { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,0.75); padding: 4px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--accent); }
+    .card-body { padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+    .card-title { font-size: 15px; font-weight: 700; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .card-meta { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+
+    nav.bottom-nav {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 50;
+      background: var(--surface); border-top: 1px solid var(--border);
+      display: flex; justify-content: space-around; padding: 8px 0;
+    }
+    .nav-btn { background: none; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11px; padding: 4px 10px; }
+    .nav-btn.active { color: var(--accent); }
+
+    .view { display: none; }
+    .view.active { display: block; }
+    .box { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 16px; }
+    .form-group { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+    label { font-size: 12px; color: var(--muted); font-weight: 600; }
+
+    .player-wrap { width: 100%; aspect-ratio: 16/9; background: #000; border-radius: 12px; overflow: hidden; margin-bottom: 12px; }
+    .player-wrap iframe, .player-wrap video { width: 100%; height: 100%; border: none; }
+    .manga-pages { display: flex; flex-direction: column; align-items: center; gap: 8px; background: #000; padding: 10px; border-radius: 12px; margin-bottom: 12px; }
+    .manga-pages img { max-width: 100%; border-radius: 6px; }
+
+    .channel-banner { width: 100%; height: 140px; background: linear-gradient(135deg, #102a43, #243b53); border-radius: 12px; object-fit: cover; margin-bottom: -36px; }
+    .channel-header { padding: 0 16px 16px; display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+    .avatar { width: 76px; height: 76px; border-radius: 50%; border: 3px solid var(--bg); background: var(--surface-2); object-fit: cover; }
+
+    .chat-list { max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; padding: 10px; background: var(--bg); border-radius: 10px; }
+    .msg { padding: 8px 12px; border-radius: 12px; max-width: 80%; font-size: 13px; line-height: 1.4; }
+    .msg.mine { background: var(--accent-2); align-self: flex-end; }
+    .msg.theirs { background: var(--surface-2); align-self: flex-start; }
+    .msg-author { font-size: 10px; opacity: 0.75; margin-bottom: 2px; }
+
+    .hidden { display: none !important; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .status-msg { font-size: 12px; padding: 8px; border-radius: 8px; margin-top: 8px; }
+    .status-ok { background: rgba(0, 230, 118, 0.15); color: var(--success); }
+    .status-err { background: rgba(255, 77, 109, 0.15); color: var(--danger); }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo" onclick="switchView('feed')">🦈 SHARK</div>
+  <div class="search-bar">
+    <input type="text" id="searchInput" placeholder="Поиск видео, манги, авторов..." oninput="renderFeed()" />
+  </div>
+  <button class="primary" onclick="switchView('upload')">+ Создать</button>
+</header>
+
+<!-- ЛЕНТА -->
+<div id="view-feed" class="view active">
+  <div class="tabs" id="categoryTabs">
+    <button class="tab active" onclick="setFilter('all', this)">🔥 Рекомендации</button>
+    <button class="tab" onclick="setFilter('video', this)">🎬 Видео</button>
+    <button class="tab" onclick="setFilter('manga', this)">📖 Манга</button>
+    <button class="tab" onclick="setFilter('Аниме', this)">Аниме</button>
+    <button class="tab" onclick="setFilter('Игры', this)">Игры</button>
+    <button class="tab" onclick="setFilter('Музыка', this)">Музыка</button>
+  </div>
+  <div class="container">
+    <div id="feedGrid" class="grid">Загрузка ленты SHARK...</div>
+  </div>
+</div>
+
+<!-- ПРОСМОТР / ЧТЕНИЕ -->
+<div id="view-watch" class="view">
+  <div class="container">
+    <button class="secondary" onclick="switchView('feed')" style="margin-bottom:12px;">← Назад в ленту</button>
+    <div id="watchContent" class="box"></div>
+
+    <div class="box">
+      <h3 style="margin-bottom:10px;">💬 Комментарии</h3>
+      <div class="row" style="margin-bottom:12px;">
+        <input type="text" id="commentInput" placeholder="Написать комментарий..." style="flex:1;" />
+        <button class="primary" onclick="postComment()">Отправить</button>
+      </div>
+      <div id="commentsList" style="display:flex; flex-direction:column; gap:8px;"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ПУБЛИКАЦИЯ -->
+<div id="view-upload" class="view">
+  <div class="container">
+    <div class="box">
+      <h2 style="margin-bottom:14px;">📤 Опубликовать контент</h2>
+      <div class="form-group">
+        <label>Тип публикации</label>
+        <select id="pubType" onchange="togglePubFields()">
+          <option value="video">🎬 Видео (ссылка YouTube / VK / RuTube / Google Диск / MP4)</option>
+          <option value="manga">📖 Глава Манги (ссылки на страницы)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Название</label>
+        <input type="text" id="pubTitle" placeholder="Например: Обзор или Глава 1" />
+      </div>
+      <div class="form-group">
+        <label>Категория</label>
+        <select id="pubCategory">
+          <option value="Аниме">Аниме</option>
+          <option value="Игры">Игры</option>
+          <option value="Музыка">Музыка</option>
+          <option value="Разное">Разное</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Обложка (URL картинки)</label>
+        <input type="url" id="pubCover" placeholder="https://..." />
+      </div>
+
+      <div id="videoFields">
+        <div class="form-group">
+          <label>Ссылка на видео (YouTube, VK, RuTube, Google Диск или прямая ссылка MP4)</label>
+          <input type="url" id="pubVideoUrl" placeholder="https://youtu.be/... или https://drive.google.com/..." oninput="checkVideoSource()" />
+          <div id="videoSourceHint" style="font-size:12px; color:var(--accent);"></div>
+        </div>
+        <div class="form-group">
+          <label>Проверка локального файла перед загрузкой (лимит 50 МБ)</label>
+          <input type="file" accept="video/*" onchange="validateFileSize(this)" />
+          <div id="fileSizeStatus"></div>
+        </div>
+      </div>
+
+      <div id="mangaFields" class="hidden">
+        <div class="form-group">
+          <label>Ссылки на страницы манги (по одной ссылке на каждой строке)</label>
+          <textarea id="pubMangaPages" rows="5" placeholder="https://site.com/page1.jpg&#10;https://site.com/page2.jpg"></textarea>
+        </div>
+      </div>
+
+      <button class="primary" style="width:100%;" onclick="publishItem()">Опубликовать в SHARK</button>
+      <div id="pubStatus"></div>
+    </div>
+  </div>
+</div>
+
+<!-- КАНАЛ И СООБЩЕНИЯ -->
+<div id="view-channel" class="view">
+  <div class="container">
+    <div id="channelProfileBox" class="box" style="padding:0; overflow:hidden;"></div>
+
+    <div id="editChannelBox" class="box">
+      <h3 style="margin-bottom:12px;">⚙️ Настройки вашего канала</h3>
+      <div class="form-group"><label>Имя канала</label><input type="text" id="chName" /></div>
+      <div class="form-group"><label>Никнейм (@handle)</label><input type="text" id="chHandle" /></div>
+      <div class="form-group"><label>Описание канала</label><textarea id="chBio" rows="2"></textarea></div>
+      <div class="form-group"><label>URL Аватарки</label><input type="url" id="chAvatar" placeholder="https://..." /></div>
+      <div class="form-group"><label>URL Баннера</label><input type="url" id="chBanner" placeholder="https://..." /></div>
+      <button class="primary" onclick="saveChannel()">Сохранить профиль</button>
+    </div>
+
+    <div id="qrBox" class="box">
+      <h3 style="margin-bottom:10px;">📱 QR-код вашего канала</h3>
+      <p style="font-size:12px; color:var(--muted); margin-bottom:10px;">Поделитесь ID или QR-кодом, чтобы добавить в контакты:</p>
+      <div id="qrcode" style="background:#fff; padding:10px; display:inline-block; border-radius:10px; margin-bottom:12px;"></div>
+      <div class="row">
+        <input type="text" id="addContactIdInput" placeholder="Вставьте ID друга (shark_...)" style="flex:1;" />
+        <button class="secondary" onclick="addQrContact()">Добавить контакт</button>
+      </div>
+    </div>
+
+    <div class="box">
+      <h3 style="margin-bottom:10px;">✉️ Сообщения канала</h3>
+      <div class="form-group">
+        <select id="dmRecipientSelect" onchange="loadMessages()"></select>
+      </div>
+      <div id="chatMessages" class="chat-list"></div>
+      <div class="row">
+        <input type="text" id="dmInput" placeholder="Написать сообщение..." style="flex:1;" />
+        <button class="primary" onclick="sendDirectMessage()">Отправить</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<nav class="bottom-nav">
+  <button class="nav-btn active" id="nav-feed" onclick="switchView('feed')"><span>🏠</span><span>Главная</span></button>
+  <button class="nav-btn" id="nav-upload" onclick="switchView('upload')"><span>➕</span><span>Добавить</span></button>
+  <button class="nav-btn" id="nav-channel" onclick="openMyChannel()"><span>👤</span><span>Мой канал</span></button>
+</nav>
+
+<script>
+  const SUPABASE_URL = 'https://bvtqvnhlmoabzunzndkg.supabase.co';
+  const SUPABASE_ANON_KEY = 'sb_publishable_Op3VJjurN-Smy3LmWMSKAA_bs4NOETs';
+  const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  let currentUser = JSON.parse(localStorage.getItem('shark_user'));
+  if (!currentUser) {
+    const uid = 'shark_' + Math.random().toString(36).substring(2, 10);
+    currentUser = {
+      user_id: uid,
+      email: uid + '@shark.local',
+      display_name: 'Автор ' + uid.slice(-4),
+      handle: '@' + uid,
+      bio: 'Добро пожаловать на мой канал SHARK!',
+      avatar_url: '',
+      banner_url: ''
+    };
+    localStorage.setItem('shark_user', JSON.stringify(currentUser));
+  }
+
+  let allItems = [];
+  let currentFilter = 'all';
+  let activeItem = null;
+  let viewingChannelId = currentUser.user_id;
+
+  async function syncCurrentUser() {
+    const { data } = await db.from('channels').select('*').eq('user_id', currentUser.user_id).maybeSingle();
+    if (!data) {
+      await db.from('channels').insert([currentUser]);
+    } else {
+      currentUser = data;
+      localStorage.setItem('shark_user', JSON.stringify(currentUser));
+    }
+  }
+
+  function switchView(name) {
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById('view-' + name).classList.add('active');
+    const navBtn = document.getElementById('nav-' + name);
+    if (navBtn) navBtn.classList.add('active');
+    if (name === 'feed') loadFeed();
+  }
+
+  async function loadFeed() {
+    const { data, error } = await db.from('items').select('*').order('created_at', { ascending: false });
+    if (error) {
+      document.getElementById('feedGrid').innerHTML = `<div class="status-msg status-err">Ошибка загрузки БД: ${escapeHtml(error.message)}</div>`;
+      return;
+    }
+    allItems = data || [];
+    renderFeed();
+  }
+
+  function setFilter(filter, btn) {
+    currentFilter = filter;
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    btn.classList.add('active');
+    renderFeed();
+  }
+
+  function renderFeed() {
+    const query = document.getElementById('searchInput').value.toLowerCase();
+    const grid = document.getElementById('feedGrid');
+    const filtered = allItems.filter(item => {
+      const matchQuery = (item.title || '').toLowerCase().includes(query) || (item.author || '').toLowerCase().includes(query);
+      if (!matchQuery) return false;
+      if (currentFilter === 'all') return true;
+      if (currentFilter === 'video' || currentFilter === 'manga') return item.type === currentFilter;
+      return item.category === currentFilter;
+    });
+
+    if (!filtered.length) {
+      grid.innerHTML = '<div style="color:var(--muted); grid-column:1/-1; text-align:center; padding:30px;">Пока пусто. Нажмите «+ Создать», чтобы добавить первое видео или главу манги!</div>';
+      return;
+    }
+
+    grid.innerHTML = filtered.map(item => `
+      <div class="card" onclick="openItem(${item.id})">
+        <div class="thumb ${item.type === 'manga' ? 'manga-thumb' : ''}">
+          <span class="badge">${item.type === 'manga' ? '📖 Манга' : '🎬 Видео'}</span>
+          <img src="${escapeHtml(item.cover || 'https://placehold.co/600x400/141822/00d2ff?text=SHARK')}" alt="cover" />
+        </div>
+        <div class="card-body">
+          <div class="card-title">${escapeHtml(item.title)}</div>
+          <div class="card-meta">
+            <span onclick="event.stopPropagation(); openChannel('${escapeHtml(item.author_id || currentUser.user_id)}')">👤 ${escapeHtml(item.author)}</span>
+            <span>👁 ${item.views || 0} • ❤️ ${item.likes || 0}</span>
+          </div>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function buildEmbedPlayer(url) {
+    if (!url) return '<p style="color:var(--muted);">Ссылка не указана</p>';
+    const ytMatch = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([a-zA-Z0-9_-]{11})/);
+    if (ytMatch) {
+      return `<div class="player-wrap"><iframe src="https://www.youtube.com/embed/${ytMatch[1]}" allowfullscreen></iframe></div>`;
+    }
+    const gdMatch = url.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/);
+    if (gdMatch) {
+      return `<div class="player-wrap"><iframe src="https://drive.google.com/file/d/${gdMatch[1]}/preview" allow="autoplay"></iframe></div>`;
+    }
+    const rtMatch = url.match(/rutube\.ru\/video\/([a-zA-Z0-9]+)/);
+    if (rtMatch) {
+      return `<div class="player-wrap"><iframe src="https://rutube.ru/play/embed/${rtMatch[1]}" allowfullscreen></iframe></div>`;
+    }
+    const vkMatch = url.match(/vk\.com\/video(-?\d+)_(\d+)/);
+    if (vkMatch) {
+      return `<div class="player-wrap"><iframe src="https://vk.com/video_ext.php?oid=${vkMatch[1]}&id=${vkMatch[2]}" allowfullscreen></iframe></div>`;
+    }
+    return `<div class="player-wrap"><video src="${escapeHtml(url)}" controls playsinline></video></div>`;
+  }
+
+  async function openItem(id) {
+    const item = allItems.find(i => i.id === id);
+    if (!item) return;
+    activeItem = item;
+    switchView('watch');
+
+    await db.from('items').update({ views: (item.views || 0) + 1 }).eq('id', item.id);
+
+    let mediaHtml = '';
+    if (item.type === 'video') {
+      mediaHtml = buildEmbedPlayer(item.video_url);
+    } else {
+      const pages = Array.isArray(item.pages) ? item.pages : [];
+      mediaHtml = `<div class="manga-pages">${pages.map((p, idx) => `<img src="${escapeHtml(p)}" alt="Страница ${idx + 1}" loading="lazy" />`).join('')}</div>`;
+    }
+
+    document.getElementById('watchContent').innerHTML = `
+      ${mediaHtml}
+      <h2 style="margin-bottom:8px;">${escapeHtml(item.title)}</h2>
+      <div class="row" style="justify-content:space-between; color:var(--muted); font-size:13px;">
+        <span style="cursor:pointer; color:var(--accent);" onclick="openChannel('${escapeHtml(item.author_id || currentUser.user_id)}')">👤 ${escapeHtml(item.author)}</span>
+        <div class="row">
+          <span>👁 ${(item.views || 0) + 1}</span>
+          <button class="secondary" onclick="likeItem(${item.id})">❤️ ${item.likes || 0}</button>
+        </div>
+      </div>
+    `;
+    loadComments(item.id);
+  }
+
+  async function likeItem(id) {
+    const item = allItems.find(i => i.id === id);
+    if (!item) return;
+    const newLikes = (item.likes || 0) + 1;
+    item.likes = newLikes;
+    await db.from('items').update({ likes: newLikes }).eq('id', id);
+    openItem(id);
+  }
+
+  async function loadComments(itemId) {
+    const { data } = await db.from('comments').select('*').eq('item_id', itemId).order('created_at', { ascending: false });
+    const list = document.getElementById('commentsList');
+    if (!data || !data.length) {
+      list.innerHTML = '<div style="color:var(--muted); font-size:13px;">Комментариев пока нет. Будьте первым!</div>';
+      return;
+    }
+    list.innerHTML = data.map(c => `
+      <div style="background:var(--bg); padding:10px; border-radius:10px;">
+        <div style="font-size:12px; font-weight:700; color:var(--accent); margin-bottom:3px;">${escapeHtml(c.author)}</div>
+        <div style="font-size:13px;">${escapeHtml(c.text)}</div>
+      </div>
+    `).join('');
+  }
+
+  async function postComment() {
+    const input = document.getElementById('commentInput');
+    const text = input.value.trim();
+    if (!text || !activeItem) return;
+    await db.from('comments').insert([{
+      item_id: activeItem.id,
+      author: currentUser.display_name,
+      text: text
+    }]);
+    input.value = '';
+    loadComments(activeItem.id);
+  }
+
+  function togglePubFields() {
+    const type = document.getElementById('pubType').value;
+    document.getElementById('videoFields').classList.toggle('hidden', type !== 'video');
+    document.getElementById('mangaFields').classList.toggle('hidden', type !== 'manga');
+  }
+
+  function checkVideoSource() {
+    const url = document.getElementById('pubVideoUrl').value;
+    const hint = document.getElementById('videoSourceHint');
+    if (url.includes('youtu')) hint.textContent = '✓ Распознана ссылка YouTube';
+    else if (url.includes('drive.google')) hint.textContent = '✓ Распознан Google Диск (откройте доступ по ссылке)';
+    else if (url.includes('rutube')) hint.textContent = '✓ Распознан RuTube';
+    else if (url.includes('vk.com')) hint.textContent = '✓ Распознано VK Видео';
+    else if (url) hint.textContent = '✓ Прямая ссылка на видео';
+    else hint.textContent = '';
+  }
+
+  function validateFileSize(input) {
+    const status = document.getElementById('fileSizeStatus');
+    const file = input.files[0];
+    if (!file) return;
+    const sizeMB = (file.size / (1024 * 1024)).toFixed(2);
+    if (file.size > 50 * 1024 * 1024) {
+      status.innerHTML = `<div class="status-msg status-err">⚠️ Размер файла ${sizeMB} МБ превышает лимит 50 МБ. Загрузите видео на Google Диск, YouTube или VK и вставьте ссылку выше!</div>`;
+    } else {
+      status.innerHTML = `<div class="status-msg status-ok">✅ Размер файла ${sizeMB} МБ подходит (в пределах 50 МБ).</div>`;
+    }
+  }
+
+  async function publishItem() {
+    const type = document.getElementById('pubType').value;
+    const title = document.getElementById('pubTitle').value.trim();
+    const category = document.getElementById('pubCategory').value;
+    const cover = document.getElementById('pubCover').value.trim();
+    const status = document.getElementById('pubStatus');
+
+    if (!title) {
+      status.innerHTML = '<div class="status-msg status-err">Введите название!</div>';
+      return;
+    }
+
+    const payload = {
+      type,
+      title,
+      author: currentUser.display_name,
+      author_id: currentUser.user_id,
+      category,
+      cover
+    };
+
+    if (type === 'video') {
+      payload.video_url = document.getElementById('pubVideoUrl').value.trim();
+      if (!payload.video_url) {
+        status.innerHTML = '<div class="status-msg status-err">Вставьте ссылку на видео!</div>';
+        return;
+      }
+    } else {
+      const rawPages = document.getElementById('pubMangaPages').value.split('\n').map(s => s.trim()).filter(Boolean);
+      if (!rawPages.length) {
+        status.innerHTML = '<div class="status-msg status-err">Добавьте хотя бы одну ссылку на страницу манги!</div>';
+        return;
+      }
+      payload.pages = rawPages;
+      if (!payload.cover) payload.cover = rawPages[0];
+    }
+
+    const { error } = await db.from('items').insert([payload]);
+    if (error) {
+      status.innerHTML = `<div class="status-msg status-err">Ошибка: ${escapeHtml(error.message)}</div>`;
+    } else {
+      status.innerHTML = '<div class="status-msg status-ok">✅ Успешно опубликовано!</div>';
+      document.getElementById('pubTitle').value = '';
+      document.getElementById('pubVideoUrl').value = '';
+      document.getElementById('pubMangaPages').value = '';
+      setTimeout(() => { status.innerHTML = ''; switchView('feed'); }, 900);
+    }
+  }
+
+  function openMyChannel() {
+    openChannel(currentUser.user_id);
+  }
+
+  async function openChannel(channelId) {
+    viewingChannelId = channelId || currentUser.user_id;
+    switchView('channel');
+
+    const { data: ch } = await db.from('channels').select('*').eq('user_id', viewingChannelId).maybeSingle();
+    const profile = ch || { user_id: viewingChannelId, display_name: 'Пользователь SHARK', handle: '@' + viewingChannelId, bio: '', subscribers: 0 };
+    const isMine = viewingChannelId === currentUser.user_id;
+
+    const { data: subData } = await db.from('subscriptions').select('*').eq('follower_id', currentUser.user_id).eq('channel_id', viewingChannelId).maybeSingle();
+    const isSub = !!subData;
+
+    document.getElementById('channelProfileBox').innerHTML = `
+      <img class="channel-banner" src="${escapeHtml(profile.banner_url || 'https://placehold.co/1000x300/102a43/00d2ff?text=SHARK+CHANNEL')}" />
+      <div class="channel-header">
+        <div class="row">
+          <img class="avatar" src="${escapeHtml(profile.avatar_url || 'https://placehold.co/150x150/1c2230/00d2ff?text=🦈')}" />
+          <div style="margin-top:38px;">
+            <h2>${escapeHtml(profile.display_name)}</h2>
+            <div style="font-size:12px; color:var(--muted);">${escapeHtml(profile.handle || '')} • Подписчиков: ${profile.subscribers || 0}</div>
+          </div>
+        </div>
+        ${!isMine ? `<button class="${isSub ? 'secondary' : 'primary'}" onclick="toggleSubscribe('${escapeHtml(viewingChannelId)}', ${profile.subscribers || 0})">${isSub ? '✓ Вы подписаны' : '+ Подписаться'}</button>` : ''}
+      </div>
+      <div style="padding:0 16px 16px; font-size:13px; color:var(--muted);">${escapeHtml(profile.bio || '')}</div>
+    `;
+
+    document.getElementById('editChannelBox').classList.toggle('hidden', !isMine);
+    document.getElementById('qrBox').classList.toggle('hidden', !isMine);
+
+    if (isMine) {
+      document.getElementById('chName').value = currentUser.display_name || '';
+      document.getElementById('chHandle').value = currentUser.handle || '';
+      document.getElementById('chBio').value = currentUser.bio || '';
+      document.getElementById('chAvatar').value = currentUser.avatar_url || '';
+      document.getElementById('chBanner').value = currentUser.banner_url || '';
+
+      const qrContainer = document.getElementById('qrcode');
+      qrContainer.innerHTML = '';
+      new QRCode(qrContainer, { text: currentUser.user_id, width: 120, height: 120 });
+    }
+
+    await loadRecipients(viewingChannelId);
+  }
+
+  async function saveChannel() {
+    currentUser.display_name = document.getElementById('chName').value.trim() || currentUser.display_name;
+    currentUser.handle = document.getElementById('chHandle').value.trim();
+    currentUser.bio = document.getElementById('chBio').value.trim();
+    currentUser.avatar_url = document.getElementById('chAvatar').value.trim();
+    currentUser.banner_url = document.getElementById('chBanner').value.trim();
+
+    localStorage.setItem('shark_user', JSON.stringify(currentUser));
+    await db.from('channels').upsert([currentUser]);
+    openMyChannel();
+  }
+
+  async function toggleSubscribe(channelId, currentSubs) {
+    const { data: existing } = await db.from('subscriptions').select('*').eq('follower_id', currentUser.user_id).eq('channel_id', channelId).maybeSingle();
+    if (existing) {
+      await db.from('subscriptions').delete().eq('id', existing.id);
+      await db.from('channels').update({ subscribers: Math.max(0, currentSubs - 1) }).eq('user_id', channelId);
+    } else {
+      await db.from('subscriptions').insert([{ follower_id: currentUser.user_id, channel_id: channelId }]);
+      await db.from('channels').update({ subscribers: currentSubs + 1 }).eq('user_id', channelId);
+    }
+    openChannel(channelId);
+  }
+
+  async function addQrContact() {
+    const friendId = document.getElementById('addContactIdInput').value.trim();
+    if (!friendId || friendId === currentUser.user_id) return;
+    await db.from('qr_contacts').insert([{ user_a_id: currentUser.user_id, user_b_id: friendId }]);
+    document.getElementById('addContactIdInput').value = '';
+    alert('Контакт добавлен!');
+    loadRecipients();
+  }
+
+  async function loadRecipients(preselectId) {
+    const { data: channels } = await db.from('channels').select('user_id, display_name');
+    const select = document.getElementById('dmRecipientSelect');
+    const others = (channels || []).filter(c => c.user_id !== currentUser.user_id);
+
+    if (!others.length) {
+      select.innerHTML = `<option value="${escapeHtml(currentUser.user_id)}">Заметки (Ваш ID: ${escapeHtml(currentUser.user_id)})</option>`;
+    } else {
+      select.innerHTML = others.map(c => `<option value="${escapeHtml(c.user_id)}" ${c.user_id === preselectId ? 'selected' : ''}>Чат с: ${escapeHtml(c.display_name)}</option>`).join('');
+    }
+    loadMessages();
+  }
+
+  async function loadMessages() {
+    const partnerId = document.getElementById('dmRecipientSelect').value;
+    if (!partnerId) return;
+    const { data } = await db.from('direct_messages')
+      .select('*')
+      .or(`and(sender_id.eq.${currentUser.user_id},receiver_id.eq.${partnerId}),and(sender_id.eq.${partnerId},receiver_id.eq.${currentUser.user_id})`)
+      .order('created_at', { ascending: true });
+
+    const box = document.getElementById('chatMessages');
+    if (!data || !data.length) {
+      box.innerHTML = '<div style="color:var(--muted); font-size:12px;">Сообщений пока нет. Напишите первым!</div>';
+      return;
+    }
+    box.innerHTML = data.map(m => `
+      <div class="msg ${m.sender_id === currentUser.user_id ? 'mine' : 'theirs'}">
+        <div class="msg-author">${escapeHtml(m.sender_name)}</div>
+        <div>${escapeHtml(m.text)}</div>
+      </div>
+    `).join('');
+    box.scrollTop = box.scrollHeight;
+  }
+
+  async function sendDirectMessage() {
+    const select = document.getElementById('dmRecipientSelect');
+    const partnerId = select.value;
+    const partnerName = select.options[select.selectedIndex]?.text.replace('Чат с: ', '') || 'Пользователь';
+    const input = document.getElementById('dmInput');
+    const text = input.value.trim();
+    if (!text || !partnerId) return;
+
+    await db.from('direct_messages').insert([{
+      sender_id: currentUser.user_id,
+      sender_name: currentUser.display_name,
+      receiver_id: partnerId,
+      receiver_name: partnerName,
+      text
+    }]);
+    input.value = '';
+    loadMessages();
+  }
+
+  function escapeHtml(str) {
+    return String(str || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+  }
+
+  syncCurrentUser().then(loadFeed);
+</script>
+</body>
+</html>
